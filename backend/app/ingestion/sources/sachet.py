@@ -1,16 +1,20 @@
 """NDMA SACHET: national CAP 1.2 alerts (IMD, CWC, state SDMAs).
 
-Flow per poll: RSS (last ~100 alerts) -> for alerts not seen before, the CAP XML and, when the
+Flow per poll: feed (last ~100 alerts) -> for alerts not seen before, the CAP XML and, when the
 CAP references one, the SACHET polygon file (`<polygon>lat,lon ...</polygon>`, several per
 alert). Alerts without any polygon are skipped: we never invent an extent from area names.
 Duplicates: the same alert re-issued under a new identifier (same sender, event, area and
 validity) collapses onto one hazard via dedupe_key.
+
+The feed URL normally serves RSS XML. It has also served the same list as an HTML page with one
+link to each alert's CAP file; both are read, and every alert still comes from its CAP XML.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import time
 from datetime import datetime
 
@@ -32,6 +36,7 @@ log = get_logger(__name__)
 CAP_NS = {"cap": "urn:oasis:names:tc:emergency:cap:1.2"}
 CAP_URL = "https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier={}"
 AREA_FALLBACK = "areaDesc_osm_admin"
+ALERT_LINK = re.compile(rb"FetchXMLFile\?identifier=(\d+)")
 
 # Keyword -> hazard type, checked in order against the CAP <event> text.
 EVENT_TYPES: list[tuple[tuple[str, ...], HazardType]] = [
@@ -70,6 +75,21 @@ def parse_polygon_file(xml_text: str) -> list[Polygon]:
     root = SafeET.fromstring(xml_text)
     polys = [parse_polygon_text(el.text or "") for el in root.iter("polygon")]
     return [p for p in polys if p is not None]
+
+
+def listed_guids(body: bytes) -> list[str]:
+    """Alert ids in the feed, newest first, from the RSS XML or the HTML listing."""
+    try:
+        root = SafeET.fromstring(body)
+    except SafeET.ParseError:
+        root = None
+    if root is not None and root.tag == "rss":
+        return [g for g in (i.findtext("guid") for i in root.iter("item")) if g]
+    guids = list(dict.fromkeys(g.decode() for g in ALERT_LINK.findall(body)))
+    if not guids:
+        raise SourceUnavailable("sachet", "feed is neither RSS XML nor a list of alert links")
+    log.warning("sachet_feed_not_rss", alerts=len(guids))
+    return guids
 
 
 def _dt(text: str | None) -> datetime | None:
@@ -190,11 +210,10 @@ class SachetSource:
         rss = await resilient_get(http, self.rss_url, self.breaker, timeout_s=20)
         if rss.status_code != 200:
             raise SourceUnavailable(self.name, f"RSS HTTP {rss.status_code}")
-        items = SafeET.fromstring(rss.content).iter("item")
-        guids = [g for g in (i.findtext("guid") for i in items) if g]
+        guids = listed_guids(rss.content)
         known = {r["source_ref"] for r in await conn.fetch(
             "SELECT source_ref FROM hazards WHERE source = 'sachet' AND source_ref = ANY($1::text[])", guids)}
-        backlog = [g for g in guids if g not in known]  # RSS is newest first
+        backlog = [g for g in guids if g not in known]  # the feed is newest first
         new = backlog[: self.max_new_per_poll]
         results = await asyncio.gather(*(self._alert(http, conn, g) for g in new), return_exceptions=True)
         hazards, skipped = [], 0

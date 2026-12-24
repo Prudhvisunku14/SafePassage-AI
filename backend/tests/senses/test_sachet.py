@@ -3,8 +3,9 @@ import pytest
 from shapely.ops import unary_union
 
 from app.core.resilience import SourceUnavailable
+from app.ingestion.runner import poll_once
 from app.ingestion.sources.sachet import (
-    SachetSource, classify_event, parse_cap, parse_polygon_file, parse_polygon_text, to_hazard,
+    SachetSource, classify_event, listed_guids, parse_cap, parse_polygon_file, parse_polygon_text, to_hazard,
 )
 
 from .conftest import NoKnownRows, fixture_text
@@ -103,3 +104,52 @@ async def test_rss_down_raises_source_unavailable():
     async with httpx.AsyncClient(transport=_transport(rss_status=404)) as http:
         with pytest.raises(SourceUnavailable):
             await source.fetch(http, NoKnownRows())
+
+# The live feed has answered with this shape: not well-formed XML, one link per alert.
+HTML_LISTING = """<html><head><META http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<link href="feed.css" rel="stylesheet" type="text/css"></head><body><dl>
+<dd><a href="https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793373709267009">first</a></dd>
+<dd><a href="https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793373193098008">second</a></dd>
+<dd><a href="https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1793373709267009">again</a></dd>
+</dl></body></html>"""
+
+
+def test_html_listing_gives_the_same_ids_as_rss():
+    from_rss = listed_guids(fixture_text("sachet_rss.xml").encode())
+    assert from_rss[:2] == ["1793373709267009", "1793373193098008"]
+    assert listed_guids(HTML_LISTING.encode()) == from_rss[:2]
+
+
+async def test_alerts_are_fetched_from_an_html_listing():
+    def handler(request: httpx.Request):
+        url = str(request.url)
+        if url.endswith(".xml"):
+            return httpx.Response(200, text=HTML_LISTING)
+        if "FetchPolygonXMLFile" in url:
+            return httpx.Response(200, text=fixture_text("sachet_polygon_ap.xml"))
+        return httpx.Response(200, text=fixture_text("sachet_cap_lightning_ap.xml"))
+
+    source = SachetSource("https://sachet.example/rss.xml", poll_s=60, pause_s=0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        result = await source.fetch(http, NoKnownRows())
+    assert [h.source_ref for h in result.hazards] == ["1793373709267009", "1793373193098008"]
+
+
+class HealthWrites:
+    def __init__(self):
+        self.rows = []
+
+    async def execute(self, _query, *args):
+        self.rows.append(args)
+
+
+@pytest.mark.parametrize("body", ["<html><body>Down for maintenance</body></html>", "<html><br></html>", ""])
+async def test_unreadable_feed_is_recorded_as_a_failed_source(body):
+    source = SachetSource("https://sachet.example/rss.xml", poll_s=60, pause_s=0)
+    health = HealthWrites()
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=body))
+    async with httpx.AsyncClient(transport=transport) as http:
+        outcome = await poll_once(source, http, health)
+    assert not outcome.ok and "neither RSS XML" in outcome.error
+    name, _state, last_success, last_failure, error = health.rows[0][:5]
+    assert name == "sachet" and last_success is None and last_failure and "neither RSS XML" in error

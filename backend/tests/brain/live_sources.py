@@ -6,6 +6,7 @@ import httpx
 import pytest
 from shapely import Polygon, box
 
+from app.ingestion.sources.sachet import CAP_URL, listed_guids, parse_cap
 from app.routing.valhalla import Location
 from app.solvers.geometry import local_projection
 
@@ -29,16 +30,20 @@ async def live_hazards(client: httpx.AsyncClient, limit: int = 60):
     """Yield (identifier, sender, title, polygon) for recent SACHET alerts, largest polygon first."""
     rss = await client.get(SACHET_RSS, timeout=30)
     rss.raise_for_status()
-    for item in list(ET.fromstring(rss.content).iter("item"))[:limit]:
-        guid = item.findtext("guid")
+    for guid in listed_guids(rss.content)[:limit]:
         resp = await client.get(SACHET_POLYGON.format(guid), timeout=30)
         if resp.status_code == 403:
             # SACHET rate-limits polygon downloads per IP; do not keep hammering it from tests.
             pytest.skip("SACHET polygon endpoint is rate-limiting this IP (HTTP 403)")
         if resp.status_code != 200 or "<polygon>" not in resp.text:
             continue
-        for poly in sorted(parse_cap_polygons(resp.text), key=lambda p: -p.area):
-            yield guid, item.findtext("author"), item.findtext("title"), poly
+        polys = sorted(parse_cap_polygons(resp.text), key=lambda p: -p.area)
+        if not polys:
+            continue
+        # The CAP file names the sender and headline whichever way the feed listed the alert.
+        cap = parse_cap((await client.get(CAP_URL.format(guid), timeout=30)).raise_for_status().text)
+        for poly in polys:
+            yield guid, cap["sender"], cap["headline"], poly
 
 
 def endpoints_around(poly: Polygon, offset_m: float = 4000) -> list[tuple[Location, Location]]:

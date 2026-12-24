@@ -8,6 +8,7 @@ source_health records the failure and the breaker state, and v_source_freshness 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from xml.etree.ElementTree import ParseError
 
 import asyncpg
 import httpx
@@ -40,7 +41,7 @@ class PollOutcome:
 async def poll_once(source: Source, http: httpx.AsyncClient, pool: asyncpg.Pool) -> PollOutcome:
     try:
         result = await source.fetch(http, pool)
-    except (SourceUnavailable, httpx.HTTPError, ValueError) as exc:
+    except (SourceUnavailable, httpx.HTTPError, ValueError, ParseError) as exc:  # ParseError is not a ValueError
         error = f"{type(exc).__name__}: {exc}"[:500]
         await record_source_health(pool, source.name, ok=False, ttl_seconds=source.ttl_s,
                                    breaker_state=source.breaker.state.value, error=error)  # fmt: skip
