@@ -20,7 +20,6 @@ import redis.asyncio as redis
 from pydantic import BaseModel, ValidationError
 from redis.exceptions import ResponseError
 from reliefroute_contracts.events import EVENT_PRODUCERS, EventEnvelope, envelope_adapter, parse_envelope
-from reliefroute_contracts.streams import STREAM_MAXLEN
 
 from .config import get_common_settings
 from .logging import get_logger
@@ -75,7 +74,7 @@ def build_envelope(event_type: str, payload: BaseModel, dedupe_key: str | None =
 async def publish(event_type: str, payload: BaseModel, dedupe_key: str | None = None) -> EventEnvelope:
     envelope = build_envelope(event_type, payload, dedupe_key)
     data = envelope_adapter.dump_json(envelope).decode()
-    entry_id = await get_redis().xadd(event_type, {"data": data}, maxlen=STREAM_MAXLEN, approximate=True)
+    entry_id = await get_redis().xadd(event_type, {"data": data}, maxlen=get_common_settings().stream_maxlen, approximate=True)
     log.info("event_published", event_type=event_type, event_id=str(envelope.event_id), entry_id=entry_id)
     return envelope
 

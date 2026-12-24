@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from reliefroute_contracts.streams import STREAM_MAXLEN
 
 
 SIMULATED_LABEL = "TEST-SIM-GPS"  # starts every simulated vehicle's label, so it can never pass as a real one
@@ -25,6 +26,8 @@ class CommonSettings(BaseSettings):
     enrolment_code: str | None = Field(default=None, description="See core/auth.py. Required in production")
     rate_limit_enabled: bool = True
     max_body_bytes: int = 1_000_000
+    # Entries kept in each event stream. Lower it where Redis is small: a full one refuses every write.
+    stream_maxlen: int = Field(default=STREAM_MAXLEN, ge=100)
     public_url: str = "http://localhost:3000"  # the start of every link in an email
     smtp_host: str | None = None
     smtp_port: int = 587

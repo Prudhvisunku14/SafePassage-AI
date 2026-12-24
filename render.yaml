@@ -18,7 +18,7 @@ envVarGroups:
         value: "true"
       # The start of every link in an email. Must match the web app's address.
       - key: PUBLIC_URL
-        value: https://safepassage-frontend.vercel.app
+        value: https://safe-passage-ai.vercel.app
       - key: REGION_BBOX
         value: 76.6,12.5,84.9,20.1
       - key: REGION_NAME
@@ -73,7 +73,7 @@ services:
     branch: main
     dockerContext: .
     dockerfilePath: ./infra/deploy/backend.Dockerfile
-    dockerCommand: sh -c "python -m app.core.migrate && exec python -m app.graph.worker"
+    dockerCommand: python -m app.serve brain
     buildFilter:
       paths: [backend/app/**, backend/migrations/**, backend/requirements/**, contracts/**, infra/deploy/backend.Dockerfile, infra/deploy/backend.Dockerfile.dockerignore, infra/valhalla/build.sh, infra/osm/extract_facilities.sh, infra/osm/extract_places_admin.sh]
     envVars:
@@ -97,7 +97,7 @@ services:
     branch: main
     dockerContext: .
     dockerfilePath: ./infra/deploy/backend.Dockerfile
-    dockerCommand: sh -c "python -m app.core.migrate && exec python -m app.ingestion.worker"
+    dockerCommand: python -m app.serve ingestion
     buildFilter:
       paths: [backend/app/**, backend/migrations/**, backend/requirements/**, contracts/**, infra/deploy/backend.Dockerfile, infra/deploy/backend.Dockerfile.dockerignore, infra/valhalla/build.sh, infra/osm/extract_facilities.sh, infra/osm/extract_places_admin.sh]
     envVars:

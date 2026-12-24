@@ -67,7 +67,20 @@ def next_delay_s(source: Source, ok: bool) -> int:
     return source.poll_s if ok else min(source.poll_s, RETRY_AFTER_FAILURE_S)
 
 
-async def _loop(source: Source, http: httpx.AsyncClient) -> None:
+async def due_in_s(source: Source) -> float:
+    """How long until this source is due, going by its last successful poll."""
+    pool = await get_pool()
+    age = await pool.fetchval(
+        "SELECT EXTRACT(EPOCH FROM now() - last_success_at) FROM source_health WHERE source = $1", source.name)
+    return 0.0 if age is None else min(float(source.poll_s), max(0.0, source.poll_s - float(age)))
+
+
+async def _loop(source: Source, http: httpx.AsyncClient, resume: bool = False) -> None:
+    if resume:
+        try:
+            await asyncio.sleep(await due_in_s(source))
+        except Exception:  # not knowing means polling now
+            log.exception("resume_check_failed", source=source.name)
     while True:
         ok = False
         try:
@@ -114,7 +127,7 @@ async def main(once: bool) -> None:
                 await sweep_expired()
                 return
             await singleton.acquire()
-            await asyncio.gather(*(_loop(s, http) for s in sources), _sweeper(settings.telemetry_retention_days),
+            await asyncio.gather(*(_loop(s, http, settings.resume_polls) for s in sources), _sweeper(settings.telemetry_retention_days),
                                  singleton.keep(), heartbeat("ingestion"))  # fmt: skip
         finally:
             await singleton.release()

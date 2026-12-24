@@ -41,6 +41,9 @@ class SensesSettings(CommonSettings):
     aepds_poll_s: int = 6 * 3600
     twilio_auth_token: str | None = None      # signs the WhatsApp webhook; check-in is off when unset
     telemetry_retention_days: int = Field(default=30, ge=1)
+    # After a restart, wait until each source is due instead of polling all of them at once. For a host that
+    # stops idle services, where every wake-up would otherwise reload all the map data.
+    resume_polls: bool = False
 
     @field_validator("region_bbox", mode="before")
     @classmethod
