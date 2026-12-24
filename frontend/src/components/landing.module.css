@@ -41,4 +41,10 @@
   .actions .button { padding: 0 12px; }
   .stat dd { font-size: 24px; }
 }
+/* The brand and both buttons must fit one row on the narrowest phones without scrolling sideways. */
+@media (max-width: 400px) {
+  .top, .actions, .brand { gap: 8px; }
+  .brand { font-size: 18px; }
+  .actions .button { padding: 0 10px; }
+}
 @media (prefers-reduced-motion: reduce) { .eyebrow i { animation: none; } }

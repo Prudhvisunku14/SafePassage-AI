@@ -126,6 +126,7 @@ test("an ended session sends a duty officer back to sign in", async ({ browser }
   const page = await context.newPage();
   await page.goto("/dashboard/plans");
   await expect(page.getByRole("heading", { name: "Plans & Approvals" })).toBeVisible();
+  await page.goto("about:blank"); // the open page would notice by itself and race the next navigation
   await context.clearCookies();
   await page.goto("/dashboard/plans");
   await expect(page).toHaveURL(/\/signin\?next=/);
@@ -200,7 +201,7 @@ test("a plan that failed says so in the list, and the detail gives the reason", 
   const id = "22222222-bbbb-4bbb-8bbb-000000000002";
   const now = new Date().toISOString();
   const summary = { id, parent_plan_id: null, status: "failed", trigger_kind: "hazard", hazard_ids: [], is_drill: false, requires_approval: false, summary: null, evacuation: false, created_at: now, updated_at: now };
-  const detail = { ...summary, demand: [], routes: [], orders: [], critic: [], approval: null, escalations: [], triage: null, unreachable_reason: "TEST FIXTURE: no online vehicle with a GPS fix (4 offline)" };
+  const detail = { ...summary, demand: [], routes: [], orders: [], critic: [], approval: null, escalations: [], needs_person: [], waves_left: 0, triage: null, unreachable_reason: "TEST FIXTURE: no online vehicle with a GPS fix (4 offline)" };
   const context = await account(browser, "operator");
   const page = await context.newPage();
   await page.route((url) => url.pathname === "/api/plans", (route) => route.fulfill({ json: [summary] }));

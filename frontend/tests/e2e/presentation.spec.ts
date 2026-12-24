@@ -342,6 +342,7 @@ test("a big clear job goes out by itself, and the rules keep what is left", asyn
     return plan?.status;
   }, { timeout: 180_000 }).toBe("dispatched");
 
+  await officer.getByRole("link", { name: "Plans & Approvals" }).click();  // sign-in lands on the Command Center
   await officer.locator(`[data-plan="${planId}"]`).click();
   await expect(officer.getByText("Approved by the rules", { exact: false })).toBeVisible();
   await expect(officer.getByTestId("route-card").first()).toBeVisible();
