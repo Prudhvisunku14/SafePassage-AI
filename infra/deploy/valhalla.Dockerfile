@@ -20,8 +20,10 @@ RUN valhalla_build_config --mjolnir-tile-extract /custom_files/valhalla_tiles.ta
         --mjolnir-tile-dir /custom_files/valhalla_tiles --mjolnir-max-cache-size 268435456 \
         --service-limits-max-exclude-polygons-length 5000000 --service-limits-max-exclude-polygons-vertices 10000 \
         > /custom_files/valhalla.json \
+    && useradd --system --no-create-home valhalla \
     && chown -R valhalla /custom_files
 
+# The base image runs as root and has no "valhalla" user, so it is created above.
 USER valhalla
 EXPOSE 8002
 CMD ["build_tiles"]
