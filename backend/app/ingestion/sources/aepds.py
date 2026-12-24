@@ -17,9 +17,11 @@ it to the human approver.
 
 from __future__ import annotations
 
+import codecs
 import collections
+import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -114,7 +116,38 @@ def match_offices(offices: Iterable[tuple[str, str]], mandals: list) -> dict[tup
     return found
 
 
-def aggregate(rows: list[dict], item: ItemCode) -> dict[tuple[str, str], dict]:
+def json_array(content: bytes, chunk: int = 1 << 16) -> Iterator[dict]:
+    """The records of a JSON array, one at a time. The rice report is about 50 MB, and parsed whole it
+    takes many times that: more than a small server has."""
+    decode = codecs.getincrementaldecoder("utf-8-sig")().decode
+    parse = json.JSONDecoder().raw_decode
+    buffer, opened = "", False
+    for start in range(0, len(content), chunk):
+        buffer += decode(content[start:start + chunk], start + chunk >= len(content))
+        pos = 0
+        while True:
+            while pos < len(buffer) and buffer[pos] in " \t\r\n,":
+                pos += 1
+            if pos == len(buffer):
+                break
+            if not opened:
+                if buffer[pos] != "[":
+                    raise ValueError("expected a JSON array")
+                opened, pos = True, pos + 1
+                continue
+            if buffer[pos] == "]":
+                return
+            try:
+                record, end = parse(buffer, pos)
+            except json.JSONDecodeError:
+                break  # it continues in the next chunk
+            yield record
+            pos = end
+        buffer = buffer[pos:]
+    raise ValueError("the JSON array ended early")
+
+
+def aggregate(rows: Iterable[dict], item: ItemCode) -> dict[tuple[str, str], dict]:
     """Sum closing balances (cb) per (district, AFSO) across shops and schemes; KG only."""
     out: dict[tuple[str, str], dict] = collections.defaultdict(lambda: {"kg": 0.0, "shops": set(), "as_of": None})
     for r in rows:
@@ -148,7 +181,7 @@ class AepdsSource:
                                        timeout_s=900, retries=1)  # fmt: skip
             if resp.status_code != 200:
                 raise SourceUnavailable(self.name, f"commCode {code}: HTTP {resp.status_code}")
-            groups = aggregate(resp.json(), item)
+            groups = aggregate(json_array(resp.content), item)
             matches = match_offices(groups, mandals)
             missed = 0
             missing_names: list[str] = []

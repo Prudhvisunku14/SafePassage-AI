@@ -8,7 +8,7 @@ from shapely import MultiPolygon, box
 
 from app.ingestion import area_names
 from app.ingestion.models import AdminArea
-from app.ingestion.sources.aepds import AepdsSource, afso_keys, aggregate, match_offices, spelling_key
+from app.ingestion.sources.aepds import AepdsSource, afso_keys, aggregate, json_array, match_offices, spelling_key
 from app.ingestion.store import upsert_admin_areas, upsert_supplier_stock
 from reliefroute_contracts.enums import ItemCode
 
@@ -119,3 +119,19 @@ async def test_fetch_and_store_pds_stock(live_env):
     assert all(r["source"] == "datagov" and r["kind"] == "godown" and r["verified"] and r["reported_via"] == "api" for r in rows)
     assert all("shop locations not published" in r["attributes"]["location_basis"] for r in rows)
     assert sum(r["quantity"] for r in rows) == pytest.approx(sum(r["cb"] for r in ROWS))
+
+
+@pytest.mark.parametrize("chunk", [1, 7, 64, 1 << 16])
+def test_the_report_is_read_record_by_record(chunk):
+    # A byte at a time splits records, and the Telugu characters inside them.
+    rows = [{"afsoName": "తుని (R)", "cb": 12.5, "note": "a, ] b {"}, *ROWS[:5], {"nested": {"list": [1, 2]}}]
+    content = json.dumps(rows, ensure_ascii=False, indent=1).encode("utf-8")
+    assert list(json_array(content, chunk)) == rows
+    assert list(json_array(b"\xef\xbb\xbf" + content, chunk)) == rows  # with a byte order mark
+    assert list(json_array(b" [ ] ", chunk)) == []
+
+
+@pytest.mark.parametrize("content", [b"", b"<html>error</html>", b'{"message": "no data"}', b'[{"cb": 1}, {"cb":'])
+def test_anything_but_a_whole_array_is_an_error(content):
+    with pytest.raises(ValueError):
+        list(json_array(content, 4))

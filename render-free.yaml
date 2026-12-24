@@ -75,6 +75,9 @@ services:
       # The free Key Value holds 25 MB.
       - key: STREAM_MAXLEN
         value: "2000"
+      # Fewer memory pools in the C library, so freed memory is reused sooner.
+      - key: MALLOC_ARENA_MAX
+        value: "2"
 
   # Public, without a password: it answers route questions about public map data and holds nothing else.
   - type: web
