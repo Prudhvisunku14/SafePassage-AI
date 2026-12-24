@@ -1,4 +1,4 @@
-// Presentation mode in a real browser. Needs a stack started with `stack.ps1 demo`, E2E_DEMO=1, and
+// Presentation mode in a real browser. Needs a stack started with `start_local.bat -Demo`, E2E_DEMO=1, and
 // OPERATOR_TOKEN. Accounts and the truck are labelled as tests.
 import { expect, Page, test } from "@playwright/test";
 

@@ -3,7 +3,7 @@
 #
 # Differences from production: it listens on 127.0.0.1 only, APP_ENV is development unless the env file says
 # otherwise (new accounts work at once), map data is prepared here, and it has its own project and image names,
-# so it never touches the volumes or images of `stack.ps1 up` or `stack.ps1 prod`.
+# so it never touches the volumes or images of the other Compose files here.
 name: safepassage
 
 x-app-env: &app-env

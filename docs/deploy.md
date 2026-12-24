@@ -19,8 +19,7 @@ Install Docker, then open ports 80 and 443 and nothing else except SSH. Point th
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-git clone https://github.com/Dracula-5/SafePassage.git && cd SafePassage
-git checkout integration/gate3      # or main, once this branch is merged
+git clone https://github.com/Prudhvisunku14/SafePassage-AI.git && cd SafePassage-AI
 ```
 
 **2. Add the map data**
@@ -113,19 +112,10 @@ Migrations run by themselves first. Caddy needs the restart because it reads its
 
 ## Trying it on one PC first
 
-On Windows, this runs the same images at **http://localhost:3000**, with no domain needed:
-
-```powershell
-.\infra\dev\stack.ps1 prod        # stop it with: .\infra\dev\stack.ps1 prod-down
-.\infra\dev\stack.ps1 demo        # the same, with simulated drivers; demo-off removes them
-```
-
-It keeps its own database and its own secrets and keys in `infra\deploy\local.env`. A browser accepts GPS from `localhost` without HTTPS, so the driver screen works there too.
+`start_local.bat` runs the same images at **http://localhost:3000**, with no domain needed. Set `APP_ENV=production` in `safepassage.env` and run it again to try the production rules, including account approval. A browser accepts GPS from `localhost` without HTTPS, so the driver screen works there too.
 
 ## Hosting the web app on Vercel instead
 
 Not needed, but possible. Set the project's root directory to `frontend`, and set `API_ORIGIN` to the API's address and `NEXT_PUBLIC_REGION_BBOX` to the region. Next then forwards API calls, so sign-in cookies keep working.
 
-Step by step, with the backend on Render, and what to do when the site answers 404: [deploy-vercel-render.md](deploy-vercel-render.md). The free Render blueprint and its limits are described in [deploy-render-free.md](deploy-render-free.md); the full Render deployment is separate and uses paid services.
-
-For the full hosted split deployment with the frontend on Netlify and backend on Render, see [deploy-render-netlify.md](deploy-render-netlify.md).
+Step by step, with the backend on Render (paid services), and what to do when the site answers 404: [deploy-vercel-render.md](deploy-vercel-render.md).

@@ -50,7 +50,7 @@ Hazards, facilities and source health are public on purpose, and so is creating 
 4. Copy the `backups` volume off the VM on a schedule. A backup on the same disk dies with the disk.
 5. The dashboard holds no secrets: `NEXT_PUBLIC_*` values are public, so never put a token in one.
 
-Locally, `.\infra\dev\stack.ps1 up` creates the token and code in `backend\.env`, and containers listen on `127.0.0.1` only. Duty officers and drivers sign up without codes, but an approved duty officer (or the operator token) must approve them before they can sign in. A tunnel for a phone test therefore exposes a protected API, but still close it afterwards.
+Locally, `start_local.bat` creates the token and code in `safepassage.env` and publishes only `127.0.0.1:3000`. It runs with `APP_ENV=development`, where **every new account works at once**. Before making it reachable from anywhere else, such as through a tunnel for a phone test, set `APP_ENV=production` so that duty officers and drivers wait for approval, and close the tunnel afterwards.
 
 On a fresh deployment, approve the first duty officer with the operator token:
 

@@ -229,7 +229,7 @@ function Assert-Port {
     $owners = ($listeners | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } | Sort-Object -Unique) -join ", "
     $containers = (& docker ps --filter "publish=3000" --format "{{.Names}}") -join ", "
     if ($containers) { $owners = "container(s) $containers" }
-    Fail "Port 3000 is already in use by $owners. Stop it (for this repo's other stacks: .\infra\dev\stack.ps1 down or prod-down), then run this again."
+    Fail "Port 3000 is already in use by $owners. Stop that program or container, then run this again."
 }
 
 # ---------------------------------------------------------------- build and start

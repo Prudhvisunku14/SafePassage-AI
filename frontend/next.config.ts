@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
-// The site and API share one address. Caddy arranges that in production, and netlify.toml on Netlify. Where there
-// is neither (next dev, Vercel), API_ORIGIN makes Next forward these paths to the API instead. It is read at build
+// The site and API share one address. Caddy arranges that wherever it runs. Where it doesn't (next dev, Vercel),
+// API_ORIGIN makes Next forward these paths to the API instead. It is read at build
 // time, so changing it on Vercel needs a redeploy.
 const apiOrigin = apiOriginFrom(process.env.API_ORIGIN);
 const API_PATHS = ["/api/:path*", "/portal/api/:path*", "/portal/whatsapp", "/health"];
