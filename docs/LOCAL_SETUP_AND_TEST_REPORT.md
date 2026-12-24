@@ -31,6 +31,9 @@ Windows 11, a 4-core laptop CPU with 16 GB of RAM, Docker Desktop 29 (Compose 5,
 | 11 | Live SACHET alerts were not ingested | On 2026-12-23 the feed address answered with an HTML page instead of RSS | Alert ids are read from either form; each alert still comes from its official CAP file |
 | 12 | A source that returned broken XML was never shown as failed | The parse error was not caught | Recorded as a failed poll |
 | 13 | The source repository's CI browser job failed on `main` | Outdated or flaky tests, the overflow in problem 10, and a test that needs data CI never loads | Tests repaired; the site search skips, with a reason, when no sites are loaded |
+| 14 | `infra/deploy/valhalla.Dockerfile`, used by `render.yaml`, could not build | Its pinned base image has no `valhalla` user | The user is created first |
+| 15 | A browser test could not open its plan | The Plans page shows only plans awaiting approval when there are any | The test selects "All" |
+| 16 | The drill browser test failed under production rules | Two tests registered the same address | Each has its own |
 
 About the Next.js `SecurityFatalError` in the original request: the 16.4.3 production build completed on this machine. Reading the Next.js source, that error is raised when it detects an AI coding agent in the environment; it was not reproduced by running it. The upgrade was needed for the vulnerabilities either way.
 
@@ -99,24 +102,45 @@ In the backend image, against throwaway PostGIS and Redis containers and the bui
 - **Failed:** `test_live_hazard_through_full_routing_pipeline` and `test_matrix_respects_exclusions`. Each needs a live SACHET alert inside the Andhra Pradesh road graph, and none was listed.
 - **Skipped:** `test_real_route_avoids_real_hazard` (same reason) and `test_offline_queue` (no Node in the Python image; the same test file passed under Node).
 
-### Frontend and repository checks, on the published files
+### Frontend and repository checks
 
-`npm ci`, `next typegen`, `tsc --noEmit`, `eslint src`, `npm run build`: passed. `node --test tests/queue.test.mjs`: 6 of 6. `npm audit`: 0 vulnerabilities. The production Compose file is valid when filled in and refuses to run with a secret missing. `gitleaks` on the whole history (145 commits): no leaks.
+`npm ci`, `next typegen`, `tsc --noEmit`, `eslint src`, `npm run build`: passed. `node --test tests/queue.test.mjs`: 6 of 6. `npm audit`: 0 vulnerabilities. The production Compose file is valid when filled in and refuses to run with a secret missing. `gitleaks` on the whole history: no leaks.
 
-### Browser tests (`npx playwright test`), before the cleanup
+### Fresh clone from GitHub
+
+This repository (`8173bbe`) was cloned without credentials into a new folder whose path has a space. The SafePassage images and router volume were removed first; base images and build cache were present; there were no env files or map data.
+
+| Check | Result |
+|---|---|
+| `.\start_local.bat`, no options | Exit 0, ready in 628 s; the browser opened on the app and was polling the API |
+| `/`, `/signup`, `/signin`, `/driver`, `/supplier`, `/health`, `/api/status` | All 200; `/health` reports PostgreSQL and Redis `ok` |
+| Published ports | Only `127.0.0.1:3000` |
+| `.\status_local.bat` | Every service healthy; test route 40.305 km |
+| Data | Facilities, stock and alerts loaded in about 3 minutes; 869 MB in the data folder |
+| `git status` | Clean: nothing generated is picked up by Git |
+
+The commits after `8173bbe` change browser tests, `valhalla.Dockerfile` and documentation. The clone was then pulled to `68d4d0b` and started again: ready in 107 s with every service healthy, 6 of 6 sources on time.
+
+### Browser tests (`npx playwright test`) on that clone
 
 | Set | Result |
 |---|---|
-| Clean install, routing on | 26 passed, 2 failed, 14 skipped. The two needed data that had not loaded yet; both passed on rerun |
-| Production mode (approval gate) | 5 of 5 |
-| Demo mode | 9 of 10 across several runs. The tenth expects an AI assessment and needs a Gemini key |
-| Sign-up email | Not run (needs Mailpit) |
+| Development mode, routing on | 28 passed, 0 failed, 14 skipped (they need production mode, demo mode or a mail server) |
+| Production mode (approval gate), `app.spec.ts` | 9 passed, 1 skipped (email), after fix 16 |
+| Demo mode, `presentation.spec.ts` | 9 passed, 1 failed, after fix 15. The failure expects an AI assessment and needs a Gemini key |
+| Sign-up confirmation and password reset, with a local Mailpit | 1 passed. No real email was sent |
+
+The demo tests need a severe alert inside the road map. None was listed that day, so a labelled drill was published over Vijayawada first. The sign-up rate limit counters of this test installation were cleared between runs.
+
+### The router image
+
+`infra/deploy/valhalla.Dockerfile` builds from scratch, including its map download. Its router, running as the `valhalla` user, built its tiles in about 4 minutes and returned a 40.3 km truck route from Vijayawada to Guntur. It was not run on Render.
 
 ## Not run, and remaining limitations
 
 - **GitHub Actions has never run in this repository**, although it is enabled. CI's checks were run by hand instead. Look at the Actions tab before relying on it.
 - **Connected hosting will report failures.** A Vercel project fails to build until `API_ORIGIN` is set to a running backend. A Render service set to build `./Dockerfile` from the root fails because there is no such file; `render.yaml` describes the intended services.
-- **`infra/deploy/valhalla.Dockerfile`**, used by `render.yaml`, runs `USER valhalla`, but its pinned base image has no such user, so that build should fail. Not changed or built.
+- **A PC that is nearly out of memory** can fail at "Starting PostgreSQL and Redis" with `unknown shorthand flag: 'p'`, because Docker's `compose` command does not load. This happened once here, with under 1 GB left. Close programs and run again.
 - **Python advisories with no fix.** `orjson` 3.13.0 and `pillow` 13.0.0 are the newest releases. The project code imports neither directly.
 - **SACHET is outside our control.** If the feed changes again, the source shows as failed and no alerts are invented.
 - **Without a Gemini key** the app uses its labelled rule-based fallback.

@@ -119,6 +119,7 @@ The launcher's last lines name the step that failed. The full container log is i
 | "... GB free; ... is needed" | Free space, or move the map data with `-DataDir` |
 | "networks have overlapping IPv4" | Set `EDGE_PREFIX=10.99.57` (any unused range) in `safepassage.env` |
 | "The paging file is too small", "cannot allocate memory", a build ending in `EOF`, or "Docker's Linux virtual machine crashed" | Windows ran out of memory. Close large programs; let Windows size the pagefile and keep several GB free on C: (System Properties > Advanced > Performance > Settings > Advanced > Virtual memory). To limit Docker, put `[wsl2]` and `memory=4GB` in `%USERPROFILE%\.wslconfig`, then `wsl --shutdown` |
+| `unknown shorthand flag: 'p' in -p` | Docker's `compose` command did not load, seen when Windows was nearly out of memory. Close large programs and run again |
 | "The router stopped" or "keeps restarting" | Give Docker more memory, then run again |
 | "The router is running but refuses the test route" | Run `.\start_local.bat -RefreshMap` |
 | Downloads fail | Check the connection and run again; a partly downloaded map resumes |
@@ -215,11 +216,16 @@ For a Gen-AI buildathon, in two halves that share frozen contracts:
 
 Checked on 2026-12-24 on Windows 11, with Docker Desktop limited to 4 GB.
 
+A fresh clone of this repository was ready at http://localhost:3000 628 seconds after `start_local.bat`, with Docker's base images already downloaded.
+
 | Check | Result |
 |---|---|
 | Frontend: install, type check, lint, production build | Passed |
 | Driver offline queue (`node --test tests/queue.test.mjs`) | 6 of 6 passed |
 | `npm audit` | 0 vulnerabilities |
+| Browser tests, development mode with routing | 28 passed, 14 skipped |
+| Browser tests, production mode | 9 passed, 1 skipped (email, run separately: passed) |
+| Browser tests, demo mode | 9 passed, 1 failed: it needs a Gemini key |
 | Backend `pytest`, with PostGIS, Redis and the road graph | **612 passed, 2 failed, 2 skipped** |
 | No fake data in runtime code, secret scan of the whole history | 0 findings |
 | `pip-audit` | Fails: `orjson` and `pillow` advisories with no fixed release |
