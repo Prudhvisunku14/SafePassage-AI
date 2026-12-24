@@ -301,6 +301,8 @@ test("a supplier watches their order go from a drill to delivered", async ({ bro
 
   const planId = await dispatchedPlan(officer, hazard);
   await officer.getByRole("link", { name: "Plans & Approvals" }).click();
+  // The page opens on "Awaiting approval" whenever some plan waits, which would hide this one.
+  await officer.getByRole("group", { name: "Plan status" }).getByRole("button", { name: /^All/ }).click();
   await officer.locator(`[data-plan="${planId}"]`).click();
   const card = officer.getByTestId("route-card").first();  // routes are only written when a plan is dispatched
   await expect(card.locator(".badge.sim")).toBeVisible({ timeout: 60_000 });
@@ -343,6 +345,8 @@ test("a big clear job goes out by itself, and the rules keep what is left", asyn
   }, { timeout: 180_000 }).toBe("dispatched");
 
   await officer.getByRole("link", { name: "Plans & Approvals" }).click();  // sign-in lands on the Command Center
+  // The page opens on "Awaiting approval" whenever some plan waits, which would hide this one.
+  await officer.getByRole("group", { name: "Plan status" }).getByRole("button", { name: /^All/ }).click();
   await officer.locator(`[data-plan="${planId}"]`).click();
   await expect(officer.getByText("Approved by the rules", { exact: false })).toBeVisible();
   await expect(officer.getByTestId("route-card").first()).toBeVisible();

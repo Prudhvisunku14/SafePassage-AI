@@ -279,7 +279,7 @@ test("a drill goes from the map to the driver's phone", async ({ browser }) => {
 
   const phone = await person(browser, true);
   const driver = await phone.newPage();
-  await signUp(driver, "driver", "E2E Driver");
+  await signUp(driver, "driver", "E2E Driver", email("drill-driver"));
   await expect(driver).toHaveURL(/\/driver/);
   await driver.getByLabel("Vehicle number").fill(`TEST-SIM-GPS-E2E-${RUN}`);
   await driver.getByLabel("Load capacity (kg)").fill("6000");
@@ -306,6 +306,8 @@ test("a drill goes from the map to the driver's phone", async ({ browser }) => {
     return planId;
   }, { timeout: 240_000 }).not.toBe("");
   await officer.getByRole("link", { name: "Plans & Approvals" }).click();
+  // The page opens on "Awaiting approval" whenever some plan waits, which would hide this one.
+  await officer.getByRole("group", { name: "Plan status" }).getByRole("button", { name: /^All/ }).click();
   await officer.locator(`[data-plan="${planId}"]`).click();
   await expect(officer.getByText(`Recorded as E2E Officer (${email("drill-officer")})`)).toBeVisible();
   await officer.getByRole("button", { name: "Approve dispatch" }).click();
