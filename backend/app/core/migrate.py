@@ -50,7 +50,14 @@ def discover(
 
 
 def checksum(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Of the LF form: Git may check the same file out with either line ending."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _matches(recorded: str, path: Path) -> bool:
+    """Databases migrated from a Windows checkout recorded the CRLF form."""
+    crlf = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return recorded in (checksum(path), hashlib.sha256(crlf).hexdigest())
 
 
 def _key(path: Path) -> str:
@@ -72,7 +79,7 @@ async def apply_all(conn: asyncpg.Connection, files: list[Path] | None = None) -
     for path in files if files is not None else discover():
         key, digest = _key(path), checksum(path)
         if key in applied:
-            if applied[key] != digest:
+            if not _matches(applied[key], path):
                 raise MigrationError(f"{key} changed after it was applied")
             continue
         async with conn.transaction():

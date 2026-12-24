@@ -13,7 +13,7 @@ services:
     ports: ["127.0.0.1:${DB_HOST_PORT:-55432}:5432"]   # Windows can reserve 55432; set DB_HOST_PORT in a root .env
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U reliefroute"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U reliefroute -d reliefroute"]   # -h: the first-run server listens on no TCP port yet
       interval: 5s
       retries: 30
 
