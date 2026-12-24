@@ -1,0 +1,94 @@
+# The whole stack on one PC at http://localhost:3000, with nothing installed but Docker. Used by start_local.bat /
+# start_local.sh, on top of docker-compose.prod.yml, so it runs the same images and the same hardening.
+#
+# Differences from production: it listens on 127.0.0.1 only, APP_ENV is development unless the env file says
+# otherwise (new accounts work at once), map data is prepared here, and it has its own project and image names,
+# so it never touches the volumes or images of `stack.ps1 up` or `stack.ps1 prod`.
+name: safepassage
+
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV:-development}
+
+x-backend-image: &backend-image
+  image: safepassage-backend
+  build: !reset null   # built once, by `api`; several builds of one image name collide
+
+x-heartbeat: &heartbeat
+  interval: 10s
+  timeout: 8s
+  retries: 30
+  start_period: 15s
+
+services:
+  caddy:
+    ports: !override ["127.0.0.1:3000:3000"]
+    # Named hosts only: in development mode a page on another domain that resolves to 127.0.0.1 must get nothing.
+    environment: { PUBLIC_URL: "http://localhost:3000, http://127.0.0.1:3000" }
+    networks: !override
+      edge: { ipv4_address: "${EDGE_PREFIX:-10.231.57}.2" }
+
+  frontend:
+    image: safepassage-frontend
+
+  api:
+    image: safepassage-backend
+    environment:
+      <<: *app-env
+      FORWARDED_ALLOW_IPS: "${EDGE_PREFIX:-10.231.57}.2"
+
+  migrate:
+    <<: *backend-image
+    environment: *app-env
+
+  ingestion:
+    <<: *backend-image
+    environment: *app-env
+    healthcheck:
+      <<: *heartbeat
+      test: ["CMD", "python", "-c", "import os,sys,redis; sys.exit(0 if redis.from_url(os.environ['REDIS_URL']).get('heartbeat:ingestion') else 1)"]
+
+  brain:
+    <<: *backend-image
+    environment: *app-env
+    healthcheck:
+      <<: *heartbeat
+      test: ["CMD", "python", "-c", "import os,sys,redis; sys.exit(0 if redis.from_url(os.environ['REDIS_URL']).get('heartbeat:brain') else 1)"]
+
+  demo-fleet:
+    image: safepassage-backend
+
+  # Tile building downloads time-zone data, so unlike production the router needs a way out.
+  valhalla:
+    environment: { build_tar: "True" }
+    volumes: ["valhalla:/custom_files", "../valhalla/raise_limits.py:/opt/raise_limits.py:ro"]
+    networks: [private, outbound]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8002/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60m
+
+  mapdata:
+    profiles: [tools]
+    image: safepassage-mapdata
+    build: { context: ../.., dockerfile: infra/deploy/mapdata.Dockerfile }
+    environment:
+      REGION_BBOX: ${REGION_BBOX:?set REGION_BBOX}
+      REFRESH_MAP: ${REFRESH_MAP:-0}
+      ROUTER_RUNNING: ${ROUTER_RUNNING:-0}
+    volumes: ["${DATA_DIR:?set DATA_DIR}:/data", "valhalla:/tiles"]
+
+  backup:
+    profiles: [backup]
+
+networks:
+  edge:
+    # Docker hands out 172.17-31.x and 192.168.x by itself, so a fixed range there collides with other projects.
+    # EDGE_PREFIX moves it if 10.231.57.x is taken.
+    ipam: !override
+      config: [{ subnet: "${EDGE_PREFIX:-10.231.57}.0/24", ip_range: "${EDGE_PREFIX:-10.231.57}.128/25" }]
+
+volumes:
+  # Routing tiles live on Docker's own disk: built through a Windows folder mount they take about 35 minutes, not 5.
+  valhalla:

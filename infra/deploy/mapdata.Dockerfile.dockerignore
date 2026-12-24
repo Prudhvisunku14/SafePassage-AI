@@ -1,0 +1,9 @@
+**
+!infra
+!infra/valhalla
+!infra/valhalla/build.sh
+!infra/osm
+!infra/osm/extract_facilities.sh
+!infra/osm/extract_places_admin.sh
+!infra/local
+!infra/local/prepare-mapdata.sh

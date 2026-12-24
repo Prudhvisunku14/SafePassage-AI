@@ -1,0 +1,7 @@
+# Files that run or are read inside Linux containers. With Git for Windows' default core.autocrlf=true they would
+# otherwise be checked out with CRLF, and bash fails on its first line ("set: pipefail: invalid option name").
+*.sh        text eol=lf
+*.sql       text eol=lf
+Caddyfile   text eol=lf
+# cmd.exe needs CRLF.
+*.bat       text eol=crlf
