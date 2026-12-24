@@ -1,4 +1,18 @@
-# ReliefRoute
+# ReliefRoute (SafePassage)
+
+## Quick start (Windows)
+
+Install [Git](https://git-scm.com/) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), then in PowerShell:
+
+```powershell
+git clone https://github.com/Prudhvisunku14/SafePassage-AI.git
+cd SafePassage-AI
+.\start_local.bat
+```
+
+The first run builds the app and prepares the road map (a 536 MB download), then opens http://localhost:3000. Create an account on the Sign up page. No API key, Python, Node or database install is needed. More in [Run it on your PC](#run-it-on-your-pc).
+
+## What it is
 
 **The problem:** when a cyclone or flood hits Andhra Pradesh, relief officers must quickly work out who is cut off, what those people need, where real stock is, and which roads are still safe.
 **Who it's for:** district duty officers who plan relief, the truck drivers who carry it, and the suppliers who hold stock.
@@ -35,100 +49,82 @@ flowchart LR
 
 **LLMs reason, solvers compute.** Gemini triages alerts, writes the brief for the duty officer and translates driver instructions. OR-Tools plans the routes and Shapely checks them. The LLM never supplies a coordinate, distance or stock figure.
 
-## How we built it
+## Run it on your PC
 
-The rules for the whole build are in [docs/MASTER_PROMPT.md](docs/MASTER_PROMPT.md).
+`start_local.bat` runs the whole stack in Docker: PostGIS, Redis, the Valhalla router, the API, both workers, the web app and the Caddy proxy. Only http://localhost:3000 is published, and only to your own machine.
 
-- **Two halves, each owning its own files.** The master prompt set the work up as two parallel Claude Code instances under a human owner:
-  - **A, "Brain"**: the planning engine. Agents, the LangGraph graph, solvers, routing, dispatch, and the plans API.
-  - **B, "Senses & Face"**: live data ingestion, vehicle telemetry, the supplier portal, the web app with its live map and driver screen, and the infrastructure.
+### What you need
 
-  [contracts/ownership.txt](contracts/ownership.txt) says who may touch which path, and a tool checks it at every gate.
-- **Shared contracts, frozen after Gate 0.** [contracts/](contracts/README.md) holds the shared agreement: the database schema, the Redis Streams event catalogue, the OpenAPI REST contract, and a Python package both halves import. Neither half writes the other's tables; they read each other's data through `v_*` views. A change is written up in [contracts/requests/](contracts/requests/) for the human owner to decide: 2 are approved and applied, and 10 are pending review.
-- **Gated milestones.** Five gates, each ending with a written report in [docs/gates/](docs/gates/): what was built, the commands run with their real output, a self-audit (no fake data in runtime code, no secrets, ownership respected), and known gaps. Work stopped at each gate until the owner said to continue.
-- **Written handoff.** [docs/HANDOFF.md](docs/HANDOFF.md) is where to start when picking the project up: branches, gate status, what is left and who it needs, and facts that cost time to learn.
-- **Branches.** Each half worked on its own branch (`feat/brain`, `feat/senses-face`), then on integration branches (`integration/gate2`, `integration/gate3`), all now merged into `main`. From Gate 3 on, one worker carried both roles on one integration branch, with commits still scoped per owner.
+- Windows 10 or 11 (64-bit), Git, and Docker Desktop with Compose 2.24 or later.
+- Memory: 16 GB in the PC is comfortable. Docker needs at least 3.5 GB; 6 GB or more is recommended.
+- Disk: 12 GB free for Docker on the first run (the images it ends up with are about 3 GB), about 1 GB for map data, and a few GB free on C: for Windows itself.
+- Port 3000 free.
 
-## Gate status
+### First run
 
-As recorded in [docs/HANDOFF.md](docs/HANDOFF.md) (status on 2026-10-31):
+The launcher checks Docker, disk, memory and the port; creates `safepassage.env` with generated secrets; builds the images; downloads the Andhra Pradesh map and prepares facilities, boundaries and routing tiles; starts the database and router; applies migrations; starts the application; and opens the browser only after the web app, `/health` and `/api/status` answer. If a step fails it says which, shows that service's log, and leaves the app marked not ready.
 
-| Gate | Status |
+**First run:** expect 15 to 30 minutes, mostly downloads (the container images and the 536 MB map). That is an estimate; it was not timed on a clean PC. On the test PC, with the base images already downloaded, a first run took about 10 minutes and the road graph about 3 of them, and later starts, which reuse the images and the map, under a minute.
+
+Live sources fill in during the first 10 minutes. **On a new database, wait for that before drawing a drill:** hospitals, schools, shelters and ration stock are still loading, so an early plan can end as "unreachable". One source that cannot be reached shows as stale or unavailable; nothing is made up to fill the gap.
+
+### Settings and API keys
+
+`safepassage.env` appears in the repo folder after the first run (from [env/local.env.example](env/local.env.example), and ignored by git). Edit it, then run `.\start_local.bat` again. Values you set are never overwritten.
+
+- **Gemini (optional).** Get a key at [Google AI Studio](https://aistudio.google.com/apikey), set `GEMINI_API_KEY=`, and start again. Without a key, plans still work and their text is labelled RULE-BASED.
+- **Other integrations** (NASA FIRMS, Langfuse, Twilio, SMTP) stay off until set. Twilio and SMTP send **real** messages once set; drills stay silent unless `DRILL_SEND_MESSAGES=true`.
+
+### Map data on another drive
+
+```powershell
+.\start_local.bat -DataDir D:\safepassage-data
+```
+
+The choice is remembered. The default is `.safepassage-data` inside the repo folder. Routing tiles, the database and accounts live in Docker volumes, on Docker's own disk.
+
+### Commands
+
+| Command | What it does |
 |---|---|
-| 0 Contracts and skeleton | ✅ |
-| 1 Live data, map, routing | ✅ |
-| 2 Pipeline, approval, driver and supplier apps | 🟡 Proven live end to end, except the two items in §3 |
-| 3 Closed loop and edge cases | 🟡 Built and proven live with labelled simulated vehicles |
-| 4 Polish, docs, deploy | 🟡 Docs done. Security reviewed and hardened. Production stack rehearsed end to end on this machine. Not deployed |
+| `.\start_local.bat` | Start everything and open the app. Safe to run again |
+| `.\status_local.bat` | Health of every service, a test route and the web checks |
+| `.\stop_local.bat` | Stop this project's containers. All data is kept |
+| `.\start_local.bat -Demo` | Add simulated drivers for a presentation. Stays on until `-DemoOff` |
+| `.\start_local.bat -DemoOff` | Remove the simulated drivers |
+| `.\start_local.bat -Rebuild` | Rebuild the images |
+| `.\start_local.bat -RefreshMap` | Download today's map (otherwise the cached one is kept) |
 
-Gates 2 and 3 are not tagged because they aren't fully verified. The main missing piece is a real phone reporting GPS from inside Andhra Pradesh; simulated trucks don't count. The reports behind each gate:
+Also `-NoBrowser` and `-SkipResourceChecks`. On Linux and macOS use `bash start_local.sh` (`start`, `stop`, `status`, `--demo`, `--demo-off`, `--data-dir`); it has not been run on either yet.
 
-| Gate | Reports |
+### Local, demo and production
+
+| | Local (`start_local`) | Demo (`-Demo`) | Production ([docs/deploy.md](docs/deploy.md)) |
+|---|---|---|---|
+| Who can reach it | This PC only | This PC only | The internet, over HTTPS |
+| New accounts | Work at once (`APP_ENV=development`) | Work at once | Duty officers and drivers wait for approval |
+| Drivers and GPS | Real phones only | Simulated trucks, labelled `TEST-SIM-GPS` | Real phones only |
+| Secrets | Generated for you | Generated for you | You set them; weak ones are refused |
+
+The hazards, stock figures and road routes come from the same code and sources in all three. In demo mode only the drivers, number plates and truck positions are simulated; [docs/demo-script.md](docs/demo-script.md) walks through it.
+
+## Troubleshooting
+
+The launcher's last lines name the step that failed. The full container log is in `startup-failure.log` in the map data folder.
+
+| What you see | What to do |
 |---|---|
-| 0 | [A-G0](docs/gates/A-G0.md) |
-| 1 | [A-G1](docs/gates/A-G1.md), [B-G1](docs/gates/B-G1.md) |
-| 2 | [A-G2](docs/gates/A-G2.md), [B-G2](docs/gates/B-G2.md) |
-| 3 | [A-G3](docs/gates/A-G3.md), [B-G3](docs/gates/B-G3.md) |
-| 4 | [A-G4](docs/gates/A-G4.md), [A-G4-security](docs/gates/A-G4-security.md), [B-G4](docs/gates/B-G4.md), [B-G5-web-app](docs/gates/B-G5-web-app.md) |
-
-After that table was written, a full audit on 2026-11-01 ([docs/FINAL_TESTING_AND_DEPLOYMENT_READINESS.md](docs/FINAL_TESTING_AND_DEPLOYMENT_READINESS.md)) found the system **ready with conditions**. The web app has since been put on Vercel, where it reaches the full stack on a laptop through a tunnel ([docs/deploy-vercel-render.md](docs/deploy-vercel-render.md)). What is left is in [docs/REMAINING_WORK.md](docs/REMAINING_WORK.md).
-
-## Key numbers
-
-Verified on 2026-11-11 on `main` (`400e07c`), against real PostGIS, Redis and the Andhra Pradesh road graph in Valhalla, with Python 3.12 on Windows:
-
-| Check | Result |
-|---|---|
-| Backend, whole suite (`pytest`, 611 tests) | **608 passed, 2 failed, 1 skipped**, in 18 minutes |
-| Backend, unit tests only (`-m "not integration"`) | 362 passed, 8 skipped |
-| Driver offline queue (`node --test tests/queue.test.mjs`) | 6 passed |
-| No fake data in runtime code (`contracts/tools/audit_runtime.py`) | 0 findings |
-
-Every test that runs on local data passed. The three that did not pass are the only ones that download live NDMA SACHET alerts ([live_sources.py](backend/tests/brain/live_sources.py)), so their result depends on SACHET and on that day's alerts:
-
-| Test | Result | Why |
-|---|---|---|
-| `test_live_hazard_through_full_routing_pipeline` | Failed | No current alert lay inside the Andhra Pradesh road graph |
-| `test_real_route_avoids_real_hazard` | Failed | SACHET closed the connection without answering |
-| `test_matrix_respects_exclusions` | Skipped | SACHET was rate-limiting this IP (HTTP 403) |
-
-A second full run gave the same totals. Every gate report records these three as skipped, for the same rate limit. Two of them fail rather than skip when the day's alerts give them nothing to route around.
-
-The test count grew with each gate. The figures below are from the reports:
-
-| When | Backend tests | Source |
-|---|---|---|
-| Gate 2 | 155 passed, 3 skipped | [A-G2](docs/gates/A-G2.md), [B-G2](docs/gates/B-G2.md) |
-| Gate 3 | 288 passed, 3 skipped | [A-G3](docs/gates/A-G3.md) |
-| Gate 4 security review | 409 passed, 3 skipped | [A-G4-security](docs/gates/A-G4-security.md) |
-| Readiness audit, 2026-11-01 | 553 passed, 3 skipped, 1 failed (a flaw in the test, fixed) | [readiness audit](docs/FINAL_TESTING_AND_DEPLOYMENT_READINESS.md) |
-
-Browser tests (Playwright, `frontend/tests/e2e`) were not run for this README. The last recorded run was 26 passed, 13 skipped (readiness audit, 2026-11-01).
-
-## Known limitations
-
-- **No real water stock.** There is no public source for drinking-water stock, so water reaches a plan only through a supplier's check-in. [`infra/demo/seed_demo_water.py`](infra/demo/seed_demo_water.py) can add 50,000 L for a demo. Its suppliers are named "DEMO SEED (not real stock)" and stay unverified, so any plan that uses them always waits for a person, even in presentation mode. It was run on the Gate 2 machine. The handoff of 2026-10-31 says it was not run on the current one. If it is used for a demo, say so.
-- **Population is an estimate.** It comes from OSM census tags, which cover about 2.7% of settlements, so rural areas are undercounted. At Gate 2, a whole city counted when its centre fell in the zone. Vijayawada became 1,048,240 people, and demand came to about 1,135 t, which is unrealistic. **This is fixed:** a city or town is now scaled by the share of its mandal that the zone covers, so the same kind of drill gave 468,972 people for a zone covering 44.7% of the mandal ([A-G2](docs/gates/A-G2.md), [A-G3](docs/gates/A-G3.md)). Two integration tests cover this in [test_integration_closed_loop.py](backend/tests/brain/test_integration_closed_loop.py). What remains:
-  - the scaling assumes people are spread evenly across the mandal;
-  - a zone that covers a whole mandal still counts the whole city;
-  - villages count in full.
-
-  Every plan shows its coverage. A better source such as WorldPop needs a contract change.
-- **Simulated trucks in presentation mode.** `stack.ps1 demo` runs 42 simulated trucks, labelled `TEST-SIM-GPS` on every screen. In this mode a plan that moves only simulated trucks skips the person, unless it uses an unverified supplier. No real phone has reported GPS from inside Andhra Pradesh yet.
-- **Approval is by rule by default** (`AUTO_APPROVE=true`). Clear plans are dispatched without a person; see step 6 above. Before approving, a duty officer sees the demand, the safety result and the summary, but not the proposed routes or orders: those are written only at dispatch ([readiness audit](docs/FINAL_TESTING_AND_DEPLOYMENT_READINESS.md), §10).
-- **Not deployed for real use.** The production compose stack has only run on this laptop, with no real domain or certificate. The hosted web app depends on the laptop, Docker and a tunnel all staying up.
-- **Contract changes 002 to 010 are pending review**, so `contracts/openapi.yaml` does not yet describe the endpoints they add.
-- **Messages.** SMS and WhatsApp use Twilio, which is a Trial account here: no real message has been sent, and drills send nothing by design. Email works against a real SMTP server, but delivery through a real provider is untested.
-- **Data gaps.**
-  - SACHET blocks polygon downloads when they come too fast, so alerts are often placed on OSM boundaries by their area names, labelled as such.
-  - PDS stock sits at a point inside each mandal, because shop locations aren't published.
-  - About 36 AePDS offices are skipped because their names can't be matched with certainty.
-  - NASA FIRMS fire data is off until a valid `FIRMS_MAP_KEY` is set.
-  - IMD direct, CWC/India-WRIS and Data.gov.in godowns are not wired.
-- **Planning limits.**
-  - If a supplier is cut off after dispatch, the goods are escalated to a person, not bought elsewhere.
-  - Crash recovery assumes one brain worker.
-  - Telugu and Hindi voice depend on the voices installed on the driver's phone.
+| "Docker Desktop is not running" | Start Docker Desktop, wait for "Engine running", run again |
+| "Port 3000 is already in use" | Stop the program or container it names |
+| "... GB free; ... is needed" | Free space, or move the map data with `-DataDir` |
+| "networks have overlapping IPv4" | Set `EDGE_PREFIX=10.99.57` (any unused range) in `safepassage.env` |
+| "The paging file is too small", "cannot allocate memory", a build ending in `EOF`, or "Docker's Linux virtual machine crashed" | Windows ran out of memory. Close large programs; let Windows size the pagefile and keep several GB free on C: (System Properties > Advanced > Performance > Settings > Advanced > Virtual memory). To limit Docker, put `[wsl2]` and `memory=4GB` in `%USERPROFILE%\.wslconfig`, then `wsl --shutdown` |
+| "The router stopped" or "keeps restarting" | Give Docker more memory, then run again |
+| "The router is running but refuses the test route" | Run `.\start_local.bat -RefreshMap` |
+| Downloads fail | Check the connection and run again; a partly downloaded map resumes |
+| Data Sources shows stale or unavailable | Normal for the first 10 minutes. After that the source itself is down or rate-limiting |
+| A new plan ends "unreachable: no safe relief point" | On a new database the facilities may still be loading. Wait about 10 minutes and draw the drill again |
+| Plans say RULE-BASED | No Gemini key is set, or Gemini could not be reached |
 
 ## Architecture
 
@@ -203,15 +199,59 @@ Sources that are down show as `DATA STALE` on the dashboard, and existing rows a
 | Planning | LangGraph with a Postgres checkpointer, OR-Tools (vehicle routing), Shapely (geometry checks), Gemini (reasoning and translation, with labelled rule-based fallbacks) |
 | Data | PostgreSQL 16 with PostGIS, Redis Streams |
 | Roads | Valhalla, self-hosted, on an OSM extract clipped to Andhra Pradesh |
-| Production | Docker Compose behind Caddy on one machine ([docs/deploy.md](docs/deploy.md)); the web app can also run on Vercel or Netlify, with the API on Render |
+| Production | Docker Compose behind Caddy on one machine ([docs/deploy.md](docs/deploy.md)); the web app can also run on Vercel, with the API on Render |
 | CI | GitHub Actions: backend tests on PostGIS and Redis, the no-fake-data audit, type check, lint, build, browser tests, and dependency audits ([ci.yml](.github/workflows/ci.yml)) |
 
-## Setup
+## How it was built
 
-You need Docker Desktop with 6 to 8 GB of RAM, Python 3.12 with [`uv`](https://docs.astral.sh/uv/), Node 22, and a [Gemini API key](https://aistudio.google.com/apikey). Allow about 12 GB of disk. The map data lives outside the repo, in `~/reliefroute-data`.
+For a Gen-AI buildathon, in two halves that share frozen contracts:
+
+- **Brain**: the planning engine. Agents, the LangGraph graph, solvers, routing, dispatch and the plans API.
+- **Senses & Face**: live data ingestion, vehicle telemetry, the supplier portal, the web app with its live map and driver screen, and the infrastructure.
+
+[contracts/](contracts/README.md) holds the shared agreement: the database schema, the Redis Streams event catalogue, the OpenAPI REST contract and a Python package both halves import. Changes are written up in [contracts/requests/](contracts/requests/): 2 are approved and applied, and 10 are pending review. [docs/notes.md](docs/notes.md) collects what cost time to learn.
+
+## Test results
+
+Checked on 2026-12-24 on Windows 11, with Docker Desktop limited to 4 GB.
+
+| Check | Result |
+|---|---|
+| Frontend: install, type check, lint, production build | Passed |
+| Driver offline queue (`node --test tests/queue.test.mjs`) | 6 of 6 passed |
+| `npm audit` | 0 vulnerabilities |
+| Backend `pytest`, with PostGIS, Redis and the road graph | **612 passed, 2 failed, 2 skipped** |
+| No fake data in runtime code, secret scan of the whole history | 0 findings |
+| `pip-audit` | Fails: `orjson` and `pillow` advisories with no fixed release |
+
+The 2 backend failures need a live SACHET alert inside Andhra Pradesh, and none was listed during the run.
+
+The full record, including what was not tested, is in [docs/LOCAL_SETUP_AND_TEST_REPORT.md](docs/LOCAL_SETUP_AND_TEST_REPORT.md).
+
+## Known limitations
+
+- **No real water stock.** There is no public source for drinking-water stock, so water reaches a plan only through a supplier's check-in. [`infra/demo/seed_demo_water.py`](infra/demo/seed_demo_water.py) can add 50,000 L for a demo. Its suppliers are named "DEMO SEED (not real stock)" and stay unverified, so any plan that uses them always waits for a person. If you use it, say so.
+- **Population is an estimate.** It comes from OSM census tags, which cover about 2.7% of settlements, so rural areas are undercounted. A city or town is scaled by the share of its mandal that the zone covers, which assumes people are spread evenly; a zone that covers a whole mandal counts the whole city, and villages count in full. Every plan shows its coverage.
+- **Real phones are unproven.** Closed-loop runs used simulated vehicles or a browser with an emulated location. Background GPS, screen-off behaviour and a real dead zone are untested.
+- **Approval is by rule by default** (`AUTO_APPROVE=true`). Clear plans are dispatched without a person. Before approving, a duty officer sees the demand, the safety result and the summary, but not the proposed routes or orders: those are written only at dispatch.
+- **Not deployed for real use.** The production compose stack has not run on a server with a real domain or certificate.
+- **The API contract lags the code.** `contracts/openapi.yaml` does not yet describe the endpoints added by the pending requests.
+- **Messages.** SMS and WhatsApp use Twilio. No real message has been sent, and drills send nothing by design. Email works against a test SMTP server; delivery through a real provider is untested.
+- **Data gaps.**
+  - SACHET blocks polygon downloads when they come too fast, so alerts are often placed on OSM boundaries by their area names, labelled as such.
+  - PDS stock sits at a point inside each mandal, because shop locations aren't published.
+  - About 36 AePDS offices are skipped because their names can't be matched with certainty.
+  - NASA FIRMS fire data is off until a valid `FIRMS_MAP_KEY` is set.
+  - IMD direct, CWC/India-WRIS and Data.gov.in godowns are not wired.
+- **Planning limits.** If a supplier is cut off after dispatch, the goods are escalated to a person, not bought elsewhere. Crash recovery assumes one brain worker. Telugu and Hindi voice depend on the voices installed on the driver's phone.
+- **Python advisories.** `orjson` and `pillow`, both indirect dependencies, have published advisories with no fixed release as of 2026-12-24, so the dependency audit in CI reports them.
+
+## Developer setup
+
+Only for working on the code; to run the app, use the [quick start](#quick-start-windows). You need Docker Desktop with 6 to 8 GB of RAM, Python 3.12 with [`uv`](https://docs.astral.sh/uv/), Node 22, and a [Gemini API key](https://aistudio.google.com/apikey). Allow about 12 GB of disk. The map data lives outside the repo, in `~/reliefroute-data`.
 
 ```bash
-git clone https://github.com/Dracula-5/SafePassage.git && cd SafePassage
+git clone https://github.com/Prudhvisunku14/SafePassage-AI.git && cd SafePassage-AI
 ```
 
 **1. Build the map data** (about 15 minutes; needs `osmium-tool`).
@@ -241,19 +281,13 @@ If Windows refuses port 55432 (`bind: An attempt was made to access a socket...`
 uv venv --python 3.12 ~/reliefroute-venv
 uv pip install --python ~/reliefroute-venv/bin/python -e contracts/python \
   -r backend/requirements/brain.txt -r backend/requirements/senses.txt -r backend/requirements/dev.txt
-cat env/senses.env.example env/brain.env.example > backend/.env     # then set GEMINI_API_KEY
+cp env/dev.env.example backend/.env                               # then set GEMINI_API_KEY
 (cd frontend && npm install && cp .env.example .env.local)
 ```
 
-`backend/.env` now has two `DATABASE_URL`/`REDIS_URL` pairs. Keep only the first pair, which has the right ports. On Windows the interpreter is `~/reliefroute-venv/Scripts/python.exe`.
+On Windows the interpreter is `~/reliefroute-venv/Scripts/python.exe`.
 
-**4. Run.** On Windows, one command starts everything and `down` stops it:
-
-```powershell
-.\infra\dev\stack.ps1 up
-```
-
-On Linux and macOS, from `backend/`, each in its own terminal, plus `npm run dev` in `frontend/`:
+**4. Run.** From `backend/`, each in its own terminal, plus `npm run dev` in `frontend/`. On Windows, replace `bin/python` and `bin/uvicorn` with `Scripts/python.exe` and `Scripts/uvicorn.exe`.
 
 ```bash
 ~/reliefroute-venv/bin/python -m app.core.migrate
@@ -269,9 +303,7 @@ On Linux and macOS, from `backend/`, each in its own terminal, plus `npm run dev
 
 The AePDS stock download takes 5 to 10 minutes after the first start.
 
-**Presentation mode.** `.\infra\dev\stack.ps1 demo` runs the production images with 42 simulated trucks across 14 towns, at least 10 of which gather around any drill. They use the public API as a phone does, and everything downstream of them is real. They are marked as simulated on every screen and have no phone numbers. [docs/demo-script.md](docs/demo-script.md) walks through all three roles, and `.\infra\dev\stack.ps1 demo-off` removes the trucks.
-
-**On a phone.** A browser gives GPS only over HTTPS, and the road graph covers only Andhra Pradesh. A phone inside the state can use a temporary tunnel, such as `cloudflared tunnel --protocol http2 --url http://localhost:3000`. Open `https://<tunnel>/signup` and create a driver account. A duty officer must then approve it in the Team tab before the driver can sign in.
+**On a phone.** A browser gives GPS only over HTTPS, and the road graph covers only Andhra Pradesh. A phone inside the state needs an HTTPS address, such as the VM in [docs/deploy.md](docs/deploy.md). Set `APP_ENV=production` before making any local stack reachable from outside this PC.
 
 ## Running tests
 
@@ -305,11 +337,9 @@ The audit for fake data in runtime code is `python contracts/tools/audit_runtime
 | Option | Guide |
 |---|---|
 | One 8 GB VM with Docker, a domain and HTTPS, everything behind Caddy, with daily verified backups | [docs/deploy.md](docs/deploy.md) |
-| Web app on Vercel, API on Render, or the laptop's full stack through a tunnel | [docs/deploy-vercel-render.md](docs/deploy-vercel-render.md) |
-| Web app on Netlify, API on Render | [docs/deploy-render-netlify.md](docs/deploy-render-netlify.md) |
-| Free Render API only (no workers, so no live alerts or plans) | [docs/deploy-render-free.md](docs/deploy-render-free.md) |
+| Web app on Vercel, the rest on Render (`render.yaml`, paid plans) | [docs/deploy-vercel-render.md](docs/deploy-vercel-render.md) |
 
-In production, the API refuses to start if a secret is missing or weak, so a deployment cannot end up open by accident. To try the production images on a Windows PC at http://localhost:3000, run `.\infra\dev\stack.ps1 prod`.
+In production, the API refuses to start if a secret is missing or weak, so a deployment cannot end up open by accident. To try the production rules on your own PC, set `APP_ENV=production` in `safepassage.env` and run `start_local.bat` again. Neither option was deployed or tested for this release.
 
 ## Security
 
@@ -333,6 +363,15 @@ backend/app/telemetry  Vehicle registration, GPS, driver reports
 backend/app/suppliers  Supplier portal
 contracts/             Database schema, events and REST contract shared by both halves
 frontend/              The web app: sign-in, /dashboard, /driver and /supplier
-infra/                 Compose files, map data scripts, deployment, the Windows stack script
-docs/                  Master prompt, handoff, gate reports, design notes, demo script, deploy guides
+infra/                 Compose files, Dockerfiles and map data scripts
+docs/                  Design notes, demo script, security, deploy guides and the test report
+start_local.*          Start the whole app; stop_local.bat and status_local.bat go with it
 ```
+
+## Origin and credits
+
+This repository continues from [Dracula-5/SafePassage](https://github.com/Dracula-5/SafePassage) and keeps its commit history, which records who wrote what. The milestone reports and build notes left out here can be read there.
+
+No licence file has been chosen for this code. Without one, default copyright applies.
+
+Data: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), downloaded from Geofabrik; alerts from NDMA SACHET and GDACS; weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0); ration stock from AePDS; fire data from NASA FIRMS. Each source keeps its own terms.
